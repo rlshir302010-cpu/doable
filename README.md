@@ -67,7 +67,7 @@ To connect it, open **Settings → Google account** on the website. In the same 
 
 Each browser keeps its own copy of the tasks and its own sign-in (Google signs you out every 7 days, as on desktop). Desktop-only features — the tray, Ctrl + Alt + A, start with Windows and daily backup files — aren't available on the website. Reminders appear only while the tab is open.
 
-The website is rebuilt and published automatically (GitHub Actions, `.github/workflows/pages.yml`) every time changes are pushed to the `main` branch.
+To update the website after a change, run `npm run publish:web` (it builds the web version, runs the tests and uploads it to the `gh-pages` branch, which GitHub Pages serves).
 
 ## Your data
 
@@ -87,6 +87,7 @@ Requires Node.js (installed). From this folder:
 | `npm run test:google` | Runs two copies of the app against a simulated Google (sign-in, Drive, Calendar) and checks they stay in sync |
 | `node scripts/web-google-test.mjs` | Desktop app + web version (in Edge) against a simulated Google: the website signs in, gets the desktop's tasks and edits travel both ways |
 | `node scripts/subtask-drag-test.mjs` | Drags sub-tasks in the task window (indent, outdent, out of the task) and checks the saved tree |
+| `npm run publish:web` | Builds and publishes the web version to GitHub Pages |
 | `npm run install-app` | Builds and (re)installs the desktop app with Start menu and desktop shortcuts |
 
 How it's organised (`src/`):
