@@ -3261,3 +3261,13 @@ button.gl-swatch:hover {
   margin-left: 4px;
   font-size: 12px;
 }
+
+.boot-msg {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 24px;
+  text-align: center;
+  font: 15px/1.5 'Segoe UI', system-ui, sans-serif;
+  color: #666;
+}

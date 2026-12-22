@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { db } from '../data/db';
 import { desktop, type DesktopGoogle, type GoogleAccountStatus } from '../services/desktop';
 import { takeSignInError, webGoogle } from '../services/webGoogle';
+import { isArtifact as isArtifactBuild } from '../platform';
 import { useSettings } from '../state/settings';
 import { AccountSync, FirstSyncChoiceNeeded, type FirstSyncChoice } from './accountSync';
 import { CalendarSync } from './calendarSync';
@@ -51,6 +52,7 @@ export function cleanError(err: unknown): string {
 }
 
 export function startSyncService(): () => void {
+  if (isArtifactBuild) return () => {}; // the Claude edition saves to Claude's database instead (cloudSync.ts)
   const api: GoogleApi = { request: (req) => google.request(req) };
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   engines = { account: new AccountSync(db, api), calendar: new CalendarSync(db, api, timeZone) };

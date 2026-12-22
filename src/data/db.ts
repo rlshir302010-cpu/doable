@@ -1,4 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
+import { IDBKeyRange as MemKeyRange, indexedDB as memIndexedDB } from 'fake-indexeddb';
+import { isArtifact } from '../platform';
 import type { Comment, Completion, Filter, Label, Project, Section, Task } from '../domain/types';
 
 /** Link between a task and its Google Calendar event, kept per device. */
@@ -29,7 +31,8 @@ export class DoableDB extends Dexie {
   calendarLinks!: EntityTable<CalendarLink, 'eventId'>;
 
   constructor(name = 'doable') {
-    super(name);
+    // The Claude edition keeps its working copy in memory; the saved copy is in Claude's database.
+    super(name, isArtifact ? { indexedDB: memIndexedDB, IDBKeyRange: MemKeyRange } : undefined);
     this.version(1).stores({
       projects: 'id',
       sections: 'id, projectId',

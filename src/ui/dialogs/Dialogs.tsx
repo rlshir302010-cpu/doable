@@ -5,6 +5,7 @@ import { useData } from '../../data/live';
 import { addFilter, addLabel, addProject, updateFilter, updateLabel, updateProject } from '../../data/repo';
 import { FilterError, matchesFilter, parseFilter } from '../../domain/filterQuery';
 import { COLORS, type ColorKey, type ID, type ProjectView } from '../../domain/types';
+import { isArtifact } from '../../platform';
 import { desktop } from '../../services/desktop';
 import { testNotification } from '../../services/reminders';
 import { useSettings, type StartView, type Theme } from '../../state/settings';
@@ -292,13 +293,28 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
     URL.revokeObjectURL(a.href);
   };
 
+  const openDialog = useUI((s) => s.openDialog);
   const doImport = async (file: File) => {
-    if (!confirm('Replace ALL current tasks and projects with the contents of this backup?')) return;
+    const text = await file.text();
+    openDialog({
+      kind: 'confirm',
+      title: 'Restore this backup?',
+      message: 'This replaces ALL current tasks and projects with the contents of the backup file.',
+      confirmLabel: 'Replace everything',
+      onConfirm: () =>
+        void importAll(text).then(
+          () => toast('Backup restored'),
+          (err: unknown) => toast(err instanceof Error ? err.message : 'Could not read that file'),
+        ),
+    });
+  };
+  // Downloads are blocked inside Claude, so the Claude edition copies the backup instead.
+  const doCopy = async () => {
     try {
-      await importAll(await file.text());
-      toast('Backup restored');
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Could not read that file');
+      await navigator.clipboard.writeText(await exportAll());
+      toast('Backup copied — paste it into a text file to keep it');
+    } catch {
+      toast('Copying was blocked by the browser');
     }
   };
 
@@ -386,13 +402,23 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
 
         <h3>Data</h3>
         <p className="muted small">
-          {syncedToGoogle ? 'Your tasks are stored on this computer and synced to your Google account.' : 'Your tasks are stored only on this computer.'}
+          {isArtifact
+            ? 'Your tasks are saved in your Claude account.'
+            : syncedToGoogle
+              ? 'Your tasks are stored on this computer and synced to your Google account.'
+              : 'Your tasks are stored only on this computer.'}
           {desktop ? ' A backup file is also saved automatically every day (the last 14 are kept).' : ''}
         </p>
         <div className="data-actions">
-          <button type="button" className="btn btn-secondary" onClick={() => void doExport()}>
-            Export backup…
-          </button>
+          {isArtifact ? (
+            <button type="button" className="btn btn-secondary" onClick={() => void doCopy()}>
+              Copy backup
+            </button>
+          ) : (
+            <button type="button" className="btn btn-secondary" onClick={() => void doExport()}>
+              Export backup…
+            </button>
+          )}
           <button type="button" className="btn btn-secondary" onClick={() => fileRef.current?.click()}>
             Import backup…
           </button>

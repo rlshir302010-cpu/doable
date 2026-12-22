@@ -2,7 +2,9 @@ import { formatDistanceToNow } from 'date-fns';
 import { CircleAlert, CloudCheck, Combine, Download, LoaderCircle, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { useSettings } from '../../state/settings';
+import { isArtifact } from '../../platform';
 import { redirectUri } from '../../services/webGoogle';
+import { useCloud } from '../../sync/cloudSync';
 import { cancelSignIn, cleanError, isWeb, resolveFirstSync, saveGoogleClient, signIn, signOut, syncNow, useSync } from '../../sync/syncService';
 import { Modal } from '../common/Modal';
 
@@ -122,6 +124,7 @@ export function GoogleSettings() {
   const setSettings = useSettings((s) => s.set);
   const [editingClient, setEditingClient] = useState(false);
 
+  if (isArtifact) return <CloudSettings />;
   if (!available) {
     return (
       <>
@@ -287,5 +290,23 @@ export function SyncIndicator({ onOpen }: { onOpen: () => void }) {
     <button type="button" className={`icon-btn sync-indicator${error ? ' error' : ''}`} title={title} aria-label={title} onClick={onOpen}>
       {syncing ? <RefreshCw size={16} className="spin" /> : error ? <CircleAlert size={17} /> : <CloudCheck size={17} />}
     </button>
+  );
+}
+
+/** Claude edition: tasks are saved to the viewer's Claude account; nothing to set up. */
+function CloudSettings() {
+  const { saving, error } = useCloud();
+  return (
+    <>
+      <h3>Saving</h3>
+      <p className="muted small">
+        {saving ? 'Saving…' : 'Your tasks are saved to your Claude account as you work, so they’re the same wherever you open this page.'}
+      </p>
+      {error && (
+        <div className="sync-error">
+          <CircleAlert size={16} /> {error}
+        </div>
+      )}
+    </>
   );
 }
