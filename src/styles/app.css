@@ -2652,6 +2652,12 @@ select {
 }
 .gs-month {
   position: absolute;
+  margin: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
   top: 22px;
   height: 22px;
   padding: 2px 0 0 6px;
@@ -2660,6 +2666,32 @@ select {
   font-size: 12px;
   color: var(--text-secondary);
   border-left: 1px solid var(--border);
+}
+.gs-month:hover {
+  color: var(--text);
+  background: var(--bg-hover, color-mix(in srgb, var(--text) 6%, transparent));
+}
+.gs-month.focus {
+  color: #fff;
+  font-weight: 600;
+  background: var(--accent);
+}
+.tl-focus {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: none;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  cursor: pointer;
+}
+.tl-focus:hover {
+  filter: brightness(1.08);
 }
 .gs-week {
   position: absolute;
@@ -2680,8 +2712,7 @@ select {
   position: absolute;
   top: 0;
   bottom: 0;
-  border-left: 1px dotted var(--border-strong);
-  opacity: 0.7;
+  border-left: 1px dashed color-mix(in srgb, var(--text) 14%, transparent);
 }
 .gs-month.jan {
   border-left-color: var(--border-strong);
@@ -2709,6 +2740,8 @@ select {
 }
 .gantt-grid {
   position: absolute;
+  /* Above the rows' tinted backgrounds, so month and week lines run through every row; bars sit above it. */
+  z-index: 1;
   top: 0;
   bottom: 80px; /* stop with the last row, above the body's bottom padding */
   pointer-events: none;
@@ -2717,7 +2750,7 @@ select {
   position: absolute;
   top: 0;
   bottom: 0;
-  border-left: 1px solid var(--border);
+  border-left: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
 }
 .gg-line.quarter {
   border-left-color: var(--border-strong);
@@ -2899,7 +2932,7 @@ button.gl-swatch:hover {
   position: absolute;
   top: 7px;
   height: 18px;
-  z-index: 1;
+  z-index: 2;
   display: flex;
   align-items: center;
   border-radius: 5px;
@@ -3002,7 +3035,7 @@ button.gl-swatch:hover {
 .gantt-milestone {
   position: absolute;
   top: 10px;
-  z-index: 1;
+  z-index: 2;
   display: flex;
   align-items: center;
   cursor: grab;
@@ -3133,7 +3166,7 @@ button.gl-swatch:hover {
 /* named marks inside a collapsed row: one per folded main project, step or sub-step */
 .gantt-chip {
   position: absolute;
-  z-index: 1;
+  z-index: 2;
   height: 16px;
   display: flex;
   align-items: center;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coverSpan, dragSpan, drawnSpan, monthsIn, taskSpan, timelineRange } from './timeline';
+import { coverSpan, dragSpan, drawnSpan, monthsIn, overlaps, snapSpanToWeeks, taskSpan, timelineRange, weekEnd, weekStart } from './timeline';
 import type { Task } from './types';
 
 const task = (over: Partial<Task>): Task =>
@@ -36,5 +36,30 @@ describe('timeline', () => {
       ['Feb', 31, 28],
       ['Mar', 59, 31],
     ]);
+  });
+});
+
+describe('week snapping', () => {
+  it('finds the W1–W4 week of a date', () => {
+    expect(weekStart('2027-03-10')).toBe('2027-03-08');
+    expect(weekStart('2027-03-30')).toBe('2027-03-22');
+    expect(weekEnd('2027-03-25')).toBe('2027-03-31');
+    expect(weekEnd('2027-02-03')).toBe('2027-02-07');
+  });
+  it('moves a bar onto the nearest week, keeping its length', () => {
+    const from = { start: '2027-03-03', end: '2027-03-12' };
+    expect(snapSpanToWeeks({ start: '2027-03-13', end: '2027-03-22' }, 'move', from)).toEqual({ start: '2027-03-15', end: '2027-03-24' });
+  });
+  it('snaps edges to the start and end of weeks', () => {
+    const from = { start: '2027-03-03', end: '2027-03-12' };
+    expect(snapSpanToWeeks({ start: '2027-03-06', end: '2027-03-12' }, 'start', from)).toEqual({ start: '2027-03-08', end: '2027-03-12' });
+    expect(snapSpanToWeeks({ start: '2027-03-03', end: '2027-03-20' }, 'end', from)).toEqual({ start: '2027-03-03', end: '2027-03-21' });
+  });
+  it('draws whole weeks', () => {
+    expect(snapSpanToWeeks({ start: '2027-03-10', end: '2027-03-17' }, 'draw', { start: '2027-03-10', end: '2027-03-10' })).toEqual({ start: '2027-03-08', end: '2027-03-21' });
+  });
+  it('tells whether spans overlap', () => {
+    expect(overlaps({ start: '2027-03-01', end: '2027-03-31' }, { start: '2027-02-20', end: '2027-03-01' })).toBe(true);
+    expect(overlaps({ start: '2027-03-01', end: '2027-03-31' }, { start: '2027-04-01', end: '2027-04-02' })).toBe(false);
   });
 });

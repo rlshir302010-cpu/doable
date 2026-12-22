@@ -115,3 +115,55 @@ export function formatSpan(span: Span, now: Date = new Date()): string {
   const weeks = days >= 14 ? ` · ${Math.round(days / 7)} wks` : ` · ${days} days`;
   return `${fmt(span.start)} – ${fmt(span.end)}${weeks}`;
 }
+
+// ── weeks: each month splits into W1–W4 starting on days 1, 8, 15 and 22 ──
+
+/** First day of the Timeline week (W1–W4 of its month) that `date` falls in. */
+export function weekStart(date: string): string {
+  const day = Number(date.slice(8, 10));
+  const first = day >= 22 ? 22 : day >= 15 ? 15 : day >= 8 ? 8 : 1;
+  return `${date.slice(0, 8)}${String(first).padStart(2, '0')}`;
+}
+
+/** First day of the week after the one `date` falls in. */
+export function nextWeekStart(date: string): string {
+  const s = weekStart(date);
+  return s.endsWith('-22') ? toDateStr(addMonths(startOfMonth(fromDateStr(s)), 1)) : addDaysStr(s, 7);
+}
+
+/** Last day of the week `date` falls in. */
+export function weekEnd(date: string): string {
+  return addDaysStr(nextWeekStart(date), -1);
+}
+
+/** The week boundary (first day of a week) nearest to `date`. */
+export function nearestWeekStart(date: string): string {
+  const a = weekStart(date);
+  const b = nextWeekStart(date);
+  return diffDays(a, date) <= diffDays(date, b) ? a : b;
+}
+
+/**
+ * Snaps a dragged span to whole weeks: moving lands the start on a week boundary and keeps the length,
+ * a dragged start edge lands on a week's first day, an end edge on a week's last day.
+ */
+export function snapSpanToWeeks(span: Span, mode: DragMode | 'draw', from: Span): Span {
+  if (mode === 'move') {
+    const start = nearestWeekStart(span.start);
+    return { start, end: addDaysStr(start, diffDays(from.start, from.end)) };
+  }
+  if (mode === 'start') {
+    const start = nearestWeekStart(span.start);
+    return { start: start > span.end ? weekStart(span.end) : start, end: span.end };
+  }
+  if (mode === 'end') {
+    const end = addDaysStr(nearestWeekStart(addDaysStr(span.end, 1)), -1);
+    return { start: span.start, end: end < span.start ? weekEnd(span.start) : end };
+  }
+  return { start: weekStart(span.start), end: weekEnd(span.end) };
+}
+
+/** Whether two spans share at least one day. */
+export function overlaps(a: Span, b: Span): boolean {
+  return a.start <= b.end && b.start <= a.end;
+}

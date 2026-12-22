@@ -136,6 +136,11 @@ try {
   const moved = ((await bar.boundingBox()).x - box.x) / dayW;
   console.log(`step moved ~${moved.toFixed(1)} days`);
   if (moved < 12 || moved > 16) fail('bar did not move about 14 days');
+  // Moves go in whole weeks: the new start is the first day of a week (1st, 8th, 15th or 22nd).
+  const toastText = await page.locator('.toast').first().innerText();
+  const startDay = Number(/→ \w+ (\d+)/.exec(toastText)?.[1]);
+  console.log('after move:', toastText.split('\n')[0]);
+  if (![1, 8, 15, 22].includes(startDay)) fail(`move did not snap to a week: ${toastText}`);
 
   // Plan the CRP main project by drawing across its row.
   const crp = page.locator('.gantt-row.group.mainproj', { hasText: 'פרוייקט CRP' });
@@ -236,6 +241,34 @@ try {
   if (!label.includes(`Jan ${nextYear}`) || !label.includes(`Jun ${nextYear}`)) fail(`custom button label: ${label}`);
   await page.screenshot({ path: path.join(outDir, 'tl-custom.png') });
   await page.locator('.segmented button', { hasText: '1Y' }).click();
+
+  // Week and month lines run through the rows (the grid is drawn above the row colours).
+  const gridOnTop = await page.evaluate(() => {
+    const z = (sel) => Number(getComputedStyle(document.querySelector(sel)).zIndex);
+    return z('.gantt-grid') >= 1 && z('.gantt-bar') > z('.gantt-grid');
+  });
+  if (!gridOnTop) fail('week lines are hidden behind the rows');
+  console.log('week lines visible: ok');
+
+  // Click a month: only what happens in it, fitted to the screen; click again to go back.
+  const allRows = await page.locator('.gantt-row.task').count();
+  const month = page.locator('.gs-month').nth(5);
+  const monthName = await month.innerText();
+  await month.click();
+  await page.waitForTimeout(300);
+  const focusRows = await page.locator('.gantt-row.task').count();
+  const chip = await page.locator('.tl-focus').innerText();
+  console.log(`only ${monthName}: ${focusRows} of ${allRows} task rows · "${chip.trim()}"`);
+  if (!chip.includes(monthName.slice(0, 3))) fail('month filter chip missing');
+  if (focusRows >= allRows) fail('month filter did not hide anything');
+  const mb = await page.locator('.gs-month.focus').boundingBox();
+  const sc = await page.locator('.gantt-scroll').boundingBox();
+  if (mb.width < (sc.width - 300) * 0.9) fail('picked month does not fill the view');
+  await page.screenshot({ path: path.join(outDir, 'tl-month.png') });
+  await page.locator('.tl-focus').click();
+  await page.waitForTimeout(200);
+  if ((await page.locator('.gantt-row.task').count()) !== allRows) fail('clearing the month filter failed');
+  console.log('month filter: ok');
 
   await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
   await page.waitForTimeout(150);

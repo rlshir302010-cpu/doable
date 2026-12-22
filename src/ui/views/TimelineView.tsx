@@ -5,7 +5,7 @@ import { setProjectSpan, setSectionSpan, setTaskSpan, updateSection } from '../.
 import { addDaysStr, diffDays, fromDateStr, toDateStr, todayStr } from '../../domain/dates';
 import { addMonths, endOfMonth, format } from 'date-fns';
 import { byOrder } from '../../domain/ordering';
-import { coverSpan, dragSpan, drawnSpan, formatSpan, isMilestone, monthsIn, plannedSpan, taskSpan, timelineRange, type DragMode, type Span } from '../../domain/timeline';
+import { coverSpan, dragSpan, drawnSpan, formatSpan, isMilestone, monthsIn, overlaps, plannedSpan, snapSpanToWeeks, taskSpan, timelineRange, type DragMode, type Span } from '../../domain/timeline';
 import { COLORS, type ColorKey, type ID, type Project, type Section, type Task } from '../../domain/types';
 import { useUI } from '../../state/ui';
 import { colorHex, ProjectIcon } from '../common/bits';
@@ -47,9 +47,11 @@ interface Prefs {
   collapsed: ID[];
   /** Workspace (# project) shown, or "all". */
   workspace: string | null;
+  /** A single month ("YYYY-MM") picked from the header: only what happens in it is shown. */
+  focus: string | null;
 }
 const PREFS_KEY = 'doable-timeline-v2';
-const DEFAULT_PREFS: Prefs = { zoom: 12, custom: null, showUnscheduled: true, showCompleted: false, collapsed: [], workspace: null };
+const DEFAULT_PREFS: Prefs = { zoom: 12, custom: null, showUnscheduled: true, showCompleted: false, collapsed: [], workspace: null, focus: null };
 
 function usePrefs(): [Prefs, (patch: Partial<Prefs>) => void] {
   const [prefs, setPrefs] = useState<Prefs>(() => {
@@ -130,7 +132,13 @@ interface Built {
 }
 
 function buildRows(projects: Project[], inbox: Project, sections: Section[], tasks: Task[], prefs: Prefs, workspace: string): Built {
-  const visible = (t: Task) => (prefs.showCompleted || !t.completed) && (prefs.showUnscheduled || !!t.due);
+  const focus = prefs.focus ? customRangeSpan({ from: prefs.focus, to: prefs.focus }) : null;
+  const inFocus = (t: Task) => {
+    if (!focus) return true;
+    const s = taskSpan(t);
+    return !!s && overlaps(s, focus);
+  };
+  const visible = (t: Task) => (prefs.showCompleted || !t.completed) && (prefs.showUnscheduled || !!t.due) && inFocus(t);
   const kids = new Map<ID | null, Task[]>();
   for (const t of tasks) kids.set(t.parentId, [...(kids.get(t.parentId) ?? []), t]);
   const keep = new Map<ID, boolean>();
@@ -176,7 +184,7 @@ function buildRows(projects: Project[], inbox: Project, sections: Section[], tas
   for (const { project } of tree) {
     const own = tasks.filter((t) => t.projectId === project.id);
     const roots = own.filter((t) => !t.parentId || !own.some((p) => p.id === t.parentId));
-    if (all && project.isInbox && !roots.some(keeps)) continue;
+    if (all && (project.isInbox || focus) && !roots.some(keeps)) continue;
     const projColor = project.isInbox ? 'var(--inbox-blue)' : colorHex(project.color);
     const base = all ? 1 : 0;
     const projSections = sections.filter((s) => s.projectId === project.id);
@@ -217,7 +225,8 @@ function buildRows(projects: Project[], inbox: Project, sections: Section[], tas
       const groupRoots = roots.filter((t) => (t.sectionId ?? null) === (g.section?.id ?? null));
       const shownRoots = groupRoots.filter(keeps).sort(chrono);
       // Tasks outside any section only get a group when there are some; empty sections still show, ready to plan.
-      if (!g.section && shownRoots.length === 0) continue;
+      // When one month is picked, groups with nothing in it are left out.
+      if ((!g.section || focus) && shownRoots.length === 0) continue;
       const key = g.section ? `s${g.section.id}` : `n${project.id}`;
       if (!flat) mainKeys.push(key);
       const collapsed = !flat && isCollapsed(key);
@@ -323,7 +332,10 @@ export function TimelineView({ workspace: requested }: { workspace?: ID }) {
     return () => ro.disconnect();
   }, []);
 
-  const customSpan = useMemo(() => (prefs.custom ? customRangeSpan(prefs.custom) : null), [prefs.custom]);
+  const customSpan = useMemo(
+    () => (prefs.focus ? customRangeSpan({ from: prefs.focus, to: prefs.focus }) : prefs.custom ? customRangeSpan(prefs.custom) : null),
+    [prefs.custom, prefs.focus],
+  );
   const { rows, mainKeys, stepKeys } = useMemo(() => buildRows(projects, inbox, sections, tasks, prefs, ws), [projects, inbox, sections, tasks, prefs, ws]);
   const range = useMemo(() => {
     const spans: (Span | null)[] = tasks.filter((t) => !t.completed).map(taskSpan);
@@ -350,14 +362,28 @@ export function TimelineView({ workspace: requested }: { workspace?: ID }) {
   }, [ppd, range.start, viewW, customSpan]);
   const applyCustom = (r: CustomRange | null) => {
     if (r) leftDate.current = customRangeSpan(r).start;
-    setPrefs({ custom: r });
+    setPrefs({ custom: r, focus: null });
+  };
+  /** Clicking a month in the header shows only that month; clicking it again goes back. */
+  const toggleFocus = (ym: string) => {
+    if (prefs.focus === ym) {
+      leftDate.current = addDaysStr(`${ym}-01`, -7);
+      setPrefs({ focus: null });
+    } else {
+      leftDate.current = `${ym}-01`;
+      setPrefs({ focus: ym });
+    }
   };
   const onScroll = () => {
     const el = scrollRef.current;
     if (el) leftDate.current = addDaysStr(range.start, Math.round(el.scrollLeft / ppd));
   };
   const scrollToDate = (date: string) => scrollRef.current?.scrollTo({ left: Math.max(0, x(date)), behavior: 'smooth' });
-  const scrollByMonths = (n: number) => scrollRef.current?.scrollBy({ left: n * DAYS_PER_MONTH * ppd, behavior: 'smooth' });
+  const scrollByMonths = (n: number) => {
+    // With one month picked, the arrows step to the month before or after it.
+    if (prefs.focus) return toggleFocus(format(addMonths(fromDateStr(`${prefs.focus}-01`), n), 'yyyy-MM'));
+    scrollRef.current?.scrollBy({ left: n * DAYS_PER_MONTH * ppd, behavior: 'smooth' });
+  };
 
   // ── drag handling
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -393,7 +419,9 @@ export function TimelineView({ workspace: requested }: { workspace?: ID }) {
       if (!moved) return;
       if (!drag.moved) setDrag({ ...drag, moved: true });
       const delta = Math.round((e.clientX - drag.x0) / ppd);
-      setPreview(drag.mode === 'draw' ? drawnSpan(drag.anchor, addDaysStr(drag.anchor, delta)) : dragSpan(drag.from, drag.mode, delta));
+      const raw = drag.mode === 'draw' ? drawnSpan(drag.anchor, addDaysStr(drag.anchor, delta)) : dragSpan(drag.from, drag.mode, delta);
+      // Whole weeks by default; hold Alt for single days.
+      setPreview(e.altKey ? raw : snapSpanToWeeks(raw, drag.mode, drag.from));
     };
     const onUp = () => {
       const d = drag;
@@ -613,7 +641,7 @@ export function TimelineView({ workspace: requested }: { workspace?: ID }) {
             <span dir="auto">{current ? current.name : 'All workspaces'}</span> <span className="tl-kicker">Timeline</span>
           </h1>
           <div className="view-subtitle">
-            <CalendarRange size={14} /> {scheduled} scheduled · {unscheduled} without a date · drag bars to move, edges to resize, or drag across a row to plan it
+            <CalendarRange size={14} /> {scheduled} scheduled · {unscheduled} without a date · drag bars to move, edges to resize, or drag across a row to plan it — in whole weeks (hold Alt for days) · click a month to see only it
           </div>
         </div>
         <div className="timeline-tools">
@@ -655,13 +683,18 @@ export function TimelineView({ workspace: requested }: { workspace?: ID }) {
                 type="button"
                 className={!prefs.custom && prefs.zoom === z.months ? 'on' : ''}
                 title={`Show ${z.title.toLowerCase()}`}
-                onClick={() => setPrefs({ zoom: z.months, custom: null })}
+                onClick={() => setPrefs({ zoom: z.months, custom: null, focus: null })}
               >
                 {z.label}
               </button>
             ))}
             <RangeButton value={prefs.custom} today={today} onChange={applyCustom} />
           </div>
+          {prefs.focus && (
+            <button type="button" className="tl-focus" title="Show all months again" onClick={() => toggleFocus(prefs.focus!)}>
+              Only {format(fromDateStr(`${prefs.focus}-01`), 'MMMM yyyy')} <span aria-hidden>✕</span>
+            </button>
+          )}
         </div>
         <div className="ws-tabs" role="tablist" aria-label="Workspace">
           {workspaces.map((p) => (
@@ -708,9 +741,16 @@ export function TimelineView({ workspace: requested }: { workspace?: ID }) {
               {months.map((m) => {
                 const mw = m.days * ppd;
                 return (
-                  <div key={m.key} className={`gs-month${m.month === 0 ? ' jan' : ''}${today.startsWith(m.key.slice(0, 7)) ? ' current' : ''}`} style={{ left: m.offset * ppd, width: mw }}>
+                  <button
+                    type="button"
+                    key={m.key}
+                    className={`gs-month${m.month === 0 ? ' jan' : ''}${today.startsWith(m.key.slice(0, 7)) ? ' current' : ''}${prefs.focus === m.key.slice(0, 7) ? ' focus' : ''}`}
+                    style={{ left: m.offset * ppd, width: mw }}
+                    title={prefs.focus === m.key.slice(0, 7) ? 'Show all months again' : `Show only ${m.long} ${m.year}`}
+                    onClick={() => toggleFocus(m.key.slice(0, 7))}
+                  >
                     {mw > 90 ? m.long : mw > 34 ? m.short : m.short[0]}
-                  </div>
+                  </button>
                 );
               })}
               {weekW >= 4 &&
@@ -786,7 +826,9 @@ export function TimelineView({ workspace: requested }: { workspace?: ID }) {
             })}
             {rows.length === 0 && (
               <div className="gantt-empty">
-                {current ? (
+                {prefs.focus ? (
+                  <>Nothing planned in {format(fromDateStr(`${prefs.focus}-01`), 'MMMM yyyy')}.</>
+                ) : current ? (
                   <>
                     <b dir="auto">{current.name}</b> has no tasks yet. Add sections to it for its main projects, tasks inside them for the major steps, and sub-tasks for the smaller steps.
                   </>
